@@ -1,40 +1,33 @@
-
+cat > Jenkinsfile <<'EOF'
 pipeline {
     agent any
 
-    triggers {
-        githubPush()
-    }
-
     tools {
         jdk 'jdk25'
-        maven 'Maven-3.10.2'
+        maven 'maven3'
     }
 
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'main',
-                    url: 'https://github.com/Sanjana771/jenkins.git'
+                checkout scm
             }
         }
 
-        stage('Build') {
+        stage('Build and Test') {
             steps {
-                bat 'mvn clean compile'
-            }
-        }
-
-        stage('Package') {
-            steps {
-                bat 'mvn package'
+                bat 'mvn -B clean verify'
             }
         }
 
         stage('SonarQube Analysis') {
             steps {
-                withSonarQubeEnv('SonarQube-Local') {
-                    bat 'mvn sonar:sonar'
+                withCredentials([
+                    string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')
+                ]) {
+                    withSonarQubeEnv('SonarQube-Local') {
+                        bat 'mvn -B sonar:sonar'
+                    }
                 }
             }
         }
@@ -42,19 +35,17 @@ pipeline {
 
     post {
         success {
-            echo 'CI pipeline completed successfully.'
+            echo 'Build and SonarQube analysis completed successfully!'
         }
-
         failure {
-            echo 'CI pipeline failed. Check console output.'
+            echo 'Pipeline failed. Check the console output.'
         }
-
         always {
             junit testResults: 'target/surefire-reports/*.xml',
                 allowEmptyResults: true
-
             archiveArtifacts artifacts: 'target/*.jar',
                 allowEmptyArchive: true
         }
     }
 }
+EOF
